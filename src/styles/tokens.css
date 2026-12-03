@@ -1,0 +1,34 @@
+:root {
+  /* Core Palette */
+  --paper: #efe8d8;
+  --paper-deep: #e4d9c1;
+  --ink: #14130f;
+  --ink-soft: #3b3a34;
+  --seal: #b3261e;
+  --seal-dark: #8e1c16;
+  --jade: #3f6b63;
+  --gold: #c9a24a;
+
+  /* HUD Surfaces */
+  --hud-bg: rgba(20, 19, 15, 0.82);
+  --hud-border: rgba(201, 162, 74, 0.34);
+  --hud-text: #efe8d8;
+  --hud-muted: #c9c1af;
+
+  /* Typography */
+  --font-display: 'Ma Shan Zheng', serif;
+  --font-body: 'Noto Serif', Georgia, serif;
+  --font-ui: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+
+  /* Shadows & Radii */
+  --scroll-shadow: 0 22px 48px rgba(20, 19, 15, 0.24), 0 4px 12px rgba(20, 19, 15, 0.14);
+  --hud-shadow: 0 12px 32px rgba(14, 13, 10, 0.35);
+
+  /* Z-index layers */
+  --z-scene: 1;
+  --z-mist: 20;
+  --z-leaves: 25;
+  --z-hud: 40;
+  --z-loader: 100;
+}
+

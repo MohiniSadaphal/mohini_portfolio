@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
+  <defs>
+    <filter id="seal-rough" x="-8%" y="-8%" width="116%" height="116%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="3" seed="7" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3.5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <g filter="url(#seal-rough)">
+    <rect x="14" y="14" width="132" height="132" rx="10" fill="#b3261e" />
+    <rect x="22" y="22" width="116" height="116" rx="6" fill="none" stroke="#efe8d8" stroke-width="4" opacity="0.92" />
+    <path d="M52 46 L52 114 M108 46 L108 114 M42 78 L118 78 M68 42 C72 60 72 95 66 118 M92 42 C88 62 88 96 94 118" stroke="#efe8d8" stroke-width="6.5" stroke-linecap="round" fill="none" opacity="0.94" />
+    <circle cx="80" cy="40" r="4" fill="#efe8d8" opacity="0.8" />
+  </g>
+</svg>
+
