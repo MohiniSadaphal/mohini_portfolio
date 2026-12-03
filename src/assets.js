@@ -3,6 +3,7 @@ const base = import.meta.env.BASE_URL;
 export const ASSETS = {
   skyDawn: {
     src: `${base}assets/sky-dawn.webp`,
+    portraitSrc: `${base}assets/sky-dawn-portrait.webp`,
     width: 1920,
     height: 1080,
     preloadHero: true,
@@ -10,6 +11,7 @@ export const ASSETS = {
   },
   mountainsFar: {
     src: `${base}assets/mountains-far.webp`,
+    portraitSrc: `${base}assets/mountains-far-portrait.webp`,
     width: 1920,
     height: 1080,
     preloadHero: true,
@@ -17,6 +19,7 @@ export const ASSETS = {
   },
   cliffsPines: {
     src: `${base}assets/cliffs-pines.webp`,
+    portraitSrc: `${base}assets/cliffs-pines-portrait.webp`,
     width: 1920,
     height: 1080,
     preloadHero: true,
@@ -43,8 +46,43 @@ export const ASSETS = {
     preloadHero: false,
     blendMultiplyFallback: false,
   },
+  academyHall: {
+    src: `${base}assets/academy-hall.webp`,
+    width: 1920,
+    height: 1080,
+    preloadHero: false,
+    blendMultiplyFallback: false,
+  },
   pavilion: {
     src: `${base}assets/pavilion.webp`,
+    width: 1920,
+    height: 1080,
+    preloadHero: false,
+    blendMultiplyFallback: false,
+  },
+  hallMedicine: {
+    src: `${base}assets/hall-medicine.webp`,
+    width: 1920,
+    height: 1080,
+    preloadHero: false,
+    blendMultiplyFallback: false,
+  },
+  marketGems: {
+    src: `${base}assets/market-gems.webp`,
+    width: 1920,
+    height: 1080,
+    preloadHero: false,
+    blendMultiplyFallback: false,
+  },
+  schoolhouse: {
+    src: `${base}assets/schoolhouse.webp`,
+    width: 1920,
+    height: 1080,
+    preloadHero: false,
+    blendMultiplyFallback: false,
+  },
+  arenaMartial: {
+    src: `${base}assets/arena-martial.webp`,
     width: 1920,
     height: 1080,
     preloadHero: false,
@@ -57,8 +95,22 @@ export const ASSETS = {
     preloadHero: false,
     blendMultiplyFallback: false,
   },
+  nightPeaks: {
+    src: `${base}assets/night-peaks.webp`,
+    width: 1920,
+    height: 1080,
+    preloadHero: false,
+    blendMultiplyFallback: false,
+  },
   teahouse: {
     src: `${base}assets/teahouse.webp`,
+    width: 1920,
+    height: 1080,
+    preloadHero: false,
+    blendMultiplyFallback: false,
+  },
+  teahouseLanterns: {
+    src: `${base}assets/teahouse-lanterns.webp`,
     width: 1920,
     height: 1080,
     preloadHero: false,
@@ -78,4 +130,3 @@ export const ASSETS = {
   },
   resumePdf: `${base}resume.pdf`,
 };
-
