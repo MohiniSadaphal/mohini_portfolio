@@ -8,7 +8,6 @@ import './Hud.css';
 interface HudProps {
   activeHudId: string;
   activeWorldId: string;
-  progress: number;
   onNavigate: (id: 'home' | 'about' | 'projects' | 'skills' | 'contact') => void;
   onFlyToWorldIndex: (idx: number) => void;
   gyroEnabled: boolean;
@@ -18,7 +17,6 @@ interface HudProps {
 export function Hud({
   activeHudId,
   activeWorldId,
-  progress,
   onNavigate,
   onFlyToWorldIndex,
   gyroEnabled,
@@ -37,11 +35,11 @@ export function Hud({
 
   return (
     <>
-      {/* Continuous journey progress line along top edge */}
+      {/* Continuous journey progress line driven via --journey-p CSS var */}
       <div className="journey-progress-bar" aria-hidden="true">
         <div
           className="journey-progress-bar__fill"
-          style={{ transform: `scaleX(${Math.min(1, Math.max(0.02, progress))})` }}
+          style={{ transform: 'scaleX(var(--journey-p, 0.02))' }}
         />
       </div>
 
@@ -107,7 +105,7 @@ export function Hud({
         <div className="hud-route-track" aria-hidden="true">
           <div
             className="hud-route-track__fill"
-            style={{ transform: `scaleY(${Math.min(1, Math.max(0.05, progress))})` }}
+            style={{ transform: 'scaleY(var(--journey-p, 0.05))' }}
           />
         </div>
         <ul className="hud-left-dock__list">

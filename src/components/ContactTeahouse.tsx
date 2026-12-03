@@ -149,3 +149,4 @@ export function ContactTeahouse({ onScreenShake }: ContactTeahouseProps) {
     </article>
   );
 }
+

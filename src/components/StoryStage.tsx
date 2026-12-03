@@ -1,136 +1,264 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ASSETS } from '../assets.js';
 import { CONTENT } from '../content.js';
 import { PROJECTS } from '../data/projects.js';
-import { STORY_WORLDS, StoryWorld, interpolateLighting } from '../data/worlds';
+import { STORY_WORLDS, StoryWorld, WeatherKind, interpolateLighting } from '../data/worlds';
 import { WindField } from '../wind/WindField';
 import { WindOverlay } from './WindOverlay';
 import { SkillsConstellation } from './SkillsConstellation';
 import { ContactTeahouse } from './ContactTeahouse';
 
 interface StoryStageProps {
-  progress: number;
+  targetProgressRef: React.MutableRefObject<number>;
+  targetPointerRef: React.MutableRefObject<{ x: number; y: number }>;
   reducedMotion: boolean;
   isLowPower: boolean;
   windField: WindField;
-  pointerOffset: { x: number; y: number };
+  onActiveWorldChange: (worldIdx: number) => void;
   onFlyToWorld: (worldIndex: number) => void;
 }
 
 const TOTAL_WORLDS = STORY_WORLDS.length; // 8
 const WORLD_SPAN = 1 / TOTAL_WORLDS;      // 0.125
-const TRANSITION_HALF = 0.032;
+const TRANSITION_HALF = 0.052;            // Smooth, wide mist glide (~85dvh per boundary)
 
-function computeWorldTransform(index: number, progress: number, reducedMotion: boolean) {
-  const start = index * WORLD_SPAN;
-  const end = (index + 1) * WORLD_SPAN;
-
-  // Outgoing exit progress (0 -> 1 during [end - TRANSITION_HALF, end])
-  let exitP = 0;
-  if (index < TOTAL_WORLDS - 1 && progress > end - TRANSITION_HALF) {
-    exitP = Math.min(1, Math.max(0, (progress - (end - TRANSITION_HALF)) / TRANSITION_HALF));
-  }
-
-  // Incoming enter progress (0 -> 1 during [start, start + TRANSITION_HALF])
-  let enterP = 1;
-  if (index > 0 && progress < start + TRANSITION_HALF) {
-    enterP = Math.min(1, Math.max(0, (progress - start) / TRANSITION_HALF));
-  }
-
-  // Subtle continuous forward travel during dwell
-  const localU = Math.min(1, Math.max(0, (progress - start) / WORLD_SPAN));
-
-  if (reducedMotion) {
-    return {
-      enterP: 1,
-      exitP: 0,
-      localU,
-      worldScale: 1,
-      worldBlur: 0,
-      worldOpacity: 1,
-      panelScale: 1,
-      panelY: 0,
-      panelOpacity: 1,
-    };
-  }
-
-  const worldBlur = enterP < 1 ? (1 - enterP) * 3.5 : exitP > 0 ? exitP * 3.5 : 0;
-  const worldScale = enterP < 1 ? 0.7 + enterP * 0.3 : 1 + localU * 0.04;
-  const worldOpacity = enterP < 1 ? Math.min(1, enterP * 1.45) : exitP > 0 ? Math.max(0, 1 - exitP * 0.9) : 1;
-
-  const panelScale =
-    enterP < 1
-      ? 0.85 + enterP * 0.15
-      : exitP > 0
-        ? 1 + exitP * 0.22
-        : 0.98 + localU * 0.04;
-  const panelY = enterP < 1 ? (1 - enterP) * 28 : exitP > 0 ? -exitP * 24 : (0.5 - localU) * 14;
-  const panelOpacity = enterP < 1 ? Math.max(0, (enterP - 0.12) / 0.88) : exitP > 0 ? Math.max(0, 1 - exitP * 1.15) : 1;
-
-  return {
-    enterP,
-    exitP,
-    localU,
-    worldScale,
-    worldBlur,
-    worldOpacity,
-    panelScale,
-    panelY,
-    panelOpacity,
-  };
-}
-
-function computeMistWall(progress: number, reducedMotion: boolean): number {
-  if (reducedMotion) return 0;
-  let maxMist = 0;
-  for (let i = 0; i < TOTAL_WORLDS - 1; i++) {
-    const boundary = (i + 1) * WORLD_SPAN;
-    const dist = Math.abs(progress - boundary);
-    if (dist < TRANSITION_HALF) {
-      const m = 1 - dist / TRANSITION_HALF;
-      // Smooth bell curve peaking at 1.0 under the boundary midpoint
-      const smooth = m * m * (3 - 2 * m);
-      if (smooth > maxMist) maxMist = smooth;
-    }
-  }
-  return maxMist;
+function smoothstep(x: number): number {
+  const c = Math.min(1, Math.max(0, x));
+  return c * c * (3 - 2 * c);
 }
 
 export function StoryStage({
-  progress,
+  targetProgressRef,
+  targetPointerRef,
   reducedMotion,
   isLowPower,
   windField,
-  pointerOffset,
+  onActiveWorldChange,
   onFlyToWorld,
 }: StoryStageProps) {
   const [aboutModalOpen, setAboutModalOpen] = useState(false);
   const [shaking, setShaking] = useState(false);
+  const [weather, setWeather] = useState<WeatherKind>(STORY_WORLDS[0].weather);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const sunRef = useRef<HTMLDivElement | null>(null);
+  const mistRef = useRef<HTMLDivElement | null>(null);
+  const worldRefs = useRef<(HTMLElement | null)[]>([]);
+  const layerRefs = useRef<(HTMLDivElement | null)[][]>(STORY_WORLDS.map(() => []));
+  const panelRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const lanternRefs = useRef<(HTMLDivElement | null)[]>([]);
   const shakeTimerRef = useRef<number | null>(null);
 
-  const lighting = useMemo(() => interpolateLighting(progress), [progress]);
-  const mistLevel = computeMistWall(progress, reducedMotion);
-
-  const activeIdx = Math.min(TOTAL_WORLDS - 1, Math.max(0, Math.floor(progress * TOTAL_WORLDS)));
-  const activeWorld = STORY_WORLDS[activeIdx];
-
-  // Mount only active world (plus neighbor if right at boundary) for 60fps memory/paint efficiency
-  const visibleIndices = useMemo(() => {
-    const indices = new Set<number>([activeIdx]);
-    if (activeIdx > 0 && progress - activeIdx * WORLD_SPAN < TRANSITION_HALF) {
-      indices.add(activeIdx - 1);
+  // Quietly pre-decode all secondary painted world images after mount so transitions never stutter
+  useEffect(() => {
+    const isPortrait = window.innerWidth <= 767 && window.innerHeight > window.innerWidth;
+    const urls = new Set<string>();
+    for (let i = 1; i < STORY_WORLDS.length; i++) {
+      for (const layer of STORY_WORLDS[i].layers) {
+        urls.add(isPortrait && layer.portraitSrc ? layer.portraitSrc : layer.src);
+      }
     }
-    if (activeIdx < TOTAL_WORLDS - 1 && (activeIdx + 1) * WORLD_SPAN - progress < TRANSITION_HALF) {
-      indices.add(activeIdx + 1);
-    }
-    return Array.from(indices);
-  }, [activeIdx, progress]);
+    const timer = window.setTimeout(() => {
+      urls.forEach((src) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = src;
+        if (typeof img.decode === 'function') {
+          img.decode().catch(() => {});
+        }
+      });
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     return () => {
       if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
     };
   }, []);
+
+  // Direct-DOM 60fps animation loop (zero React re-renders during scroll!)
+  useEffect(() => {
+    let rafId = 0;
+    let smoothP = targetProgressRef.current;
+    let smoothPtrX = 0;
+    let smoothPtrY = 0;
+    let lastActiveIdx = -1;
+    let isPaused = document.hidden;
+
+    const renderFrame = () => {
+      if (isPaused) {
+        rafId = 0;
+        return;
+      }
+
+      const targetP = Math.min(1, Math.max(0, targetProgressRef.current));
+      if (reducedMotion) {
+        smoothP = targetP;
+      } else {
+        smoothP += (targetP - smoothP) * 0.14;
+        if (Math.abs(targetP - smoothP) < 0.0001) smoothP = targetP;
+      }
+
+      if (!reducedMotion) {
+        smoothPtrX += (targetPointerRef.current.x - smoothPtrX) * 0.1;
+        smoothPtrY += (targetPointerRef.current.y - smoothPtrY) * 0.1;
+      } else {
+        smoothPtrX = 0;
+        smoothPtrY = 0;
+      }
+
+      // 1. Update continuous lighting & global progress bar CSS variable
+      const lighting = interpolateLighting(smoothP);
+      if (stageRef.current) {
+        stageRef.current.style.background = lighting.skyGradient;
+      }
+      document.documentElement.style.setProperty('--journey-p', String(Math.min(1, Math.max(0.02, smoothP))));
+
+      if (sunRef.current) {
+        sunRef.current.style.left = `${lighting.celestialX.toFixed(2)}%`;
+        sunRef.current.style.top = `${lighting.celestialY.toFixed(2)}%`;
+        sunRef.current.style.opacity = lighting.sunOpacity.toFixed(3);
+      }
+
+      // 2. Compute active world index (only notify React when crossing midpoints)
+      const activeIdx = Math.min(TOTAL_WORLDS - 1, Math.max(0, Math.floor(smoothP * TOTAL_WORLDS)));
+      if (activeIdx !== lastActiveIdx) {
+        lastActiveIdx = activeIdx;
+        onActiveWorldChange(activeIdx);
+        setWeather(STORY_WORLDS[activeIdx].weather);
+      }
+
+      // 3. Compute Mist Wall across boundaries
+      let maxMist = 0;
+      if (!reducedMotion) {
+        for (let i = 0; i < TOTAL_WORLDS - 1; i++) {
+          const boundary = (i + 1) * WORLD_SPAN;
+          const dist = Math.abs(smoothP - boundary);
+          if (dist < TRANSITION_HALF) {
+            const m = smoothstep(1 - dist / TRANSITION_HALF);
+            if (m > maxMist) maxMist = m;
+          }
+        }
+      }
+
+      if (mistRef.current) {
+        if (maxMist > 0.008) {
+          mistRef.current.style.visibility = 'visible';
+          mistRef.current.style.opacity = (maxMist * 0.65).toFixed(3);
+          mistRef.current.style.transform = `scale(${(0.95 + maxMist * 0.26).toFixed(3)})`;
+        } else {
+          mistRef.current.style.visibility = 'hidden';
+          mistRef.current.style.opacity = '0';
+        }
+      }
+
+      // 4. Update each of the 8 mounted worlds directly on DOM nodes
+      for (let idx = 0; idx < TOTAL_WORLDS; idx++) {
+        const worldEl = worldRefs.current[idx];
+        if (!worldEl) continue;
+
+        const world = STORY_WORLDS[idx];
+        const start = idx * WORLD_SPAN;
+        const end = (idx + 1) * WORLD_SPAN;
+
+        const isVisible =
+          reducedMotion
+            ? idx === activeIdx
+            : idx === activeIdx ||
+              (idx === activeIdx - 1 && smoothP - activeIdx * WORLD_SPAN < TRANSITION_HALF) ||
+              (idx === activeIdx + 1 && (activeIdx + 1) * WORLD_SPAN - smoothP < TRANSITION_HALF);
+
+        if (!isVisible) {
+          worldEl.style.visibility = 'hidden';
+          worldEl.style.opacity = '0';
+          worldEl.style.pointerEvents = 'none';
+          continue;
+        }
+
+        worldEl.style.visibility = 'visible';
+        worldEl.style.zIndex = idx === activeIdx ? '3' : '2';
+        worldEl.style.pointerEvents = idx === activeIdx ? 'auto' : 'none';
+
+        let exitP = 0;
+        if (!reducedMotion && idx < TOTAL_WORLDS - 1 && smoothP > end - TRANSITION_HALF) {
+          exitP = smoothstep((smoothP - (end - TRANSITION_HALF)) / TRANSITION_HALF);
+        }
+
+        let enterP = 1;
+        if (!reducedMotion && idx > 0 && smoothP < start + TRANSITION_HALF) {
+          enterP = smoothstep((smoothP - start) / TRANSITION_HALF);
+        }
+
+        const localU = Math.min(1, Math.max(0, (smoothP - start) / WORLD_SPAN));
+        const worldOpacity = reducedMotion
+          ? 1
+          : enterP < 1
+            ? Math.min(1, enterP * 1.15)
+            : exitP > 0
+              ? Math.max(0, 1 - exitP * 0.95)
+              : 1;
+        worldEl.style.opacity = worldOpacity.toFixed(3);
+
+        // Update 5 depth layers
+        const worldScale = reducedMotion ? 1 : enterP < 1 ? 0.86 + enterP * 0.14 : 1 + localU * 0.04;
+        const layerArr = layerRefs.current[idx] || [];
+        for (let lIdx = 0; lIdx < world.layers.length; lIdx++) {
+          const layerEl = layerArr[lIdx];
+          if (!layerEl) continue;
+          const layer = world.layers[lIdx];
+          const depthScale =
+            !reducedMotion && exitP > 0 ? 1 + (layer.exitScale - 1) * exitP : worldScale;
+          const driftX =
+            !reducedMotion && exitP > 0 ? (lIdx % 2 === 0 ? -1 : 1) * exitP * layer.pointerFactor * 42 : 0;
+          const px = smoothPtrX * layer.pointerFactor * 22;
+          const py = smoothPtrY * layer.pointerFactor * 14;
+          layerEl.style.transform = `translate3d(${(px + driftX).toFixed(1)}px, ${py.toFixed(1)}px, 0) scale(${depthScale.toFixed(3)})`;
+        }
+
+        // Lantern glow tint
+        const lanternEl = lanternRefs.current[idx];
+        if (lanternEl) {
+          lanternEl.style.opacity =
+            lighting.lanternGlow > 0.35 && world.hudId !== 'home'
+              ? ((lighting.lanternGlow - 0.35) * 0.52).toFixed(3)
+              : '0';
+        }
+
+        // Content panel traveling WITH depth
+        const panelEl = panelRefs.current[idx];
+        if (panelEl) {
+          if (reducedMotion) {
+            panelEl.style.opacity = '1';
+            panelEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
+          } else {
+            const pScale = enterP < 1 ? 0.85 + enterP * 0.15 : exitP > 0 ? 1 + exitP * 0.22 : 0.98 + localU * 0.04;
+            const pY = enterP < 1 ? (1 - enterP) * 26 : exitP > 0 ? -exitP * 22 : (0.5 - localU) * 12;
+            const pOp = enterP < 1 ? Math.max(0, (enterP - 0.1) / 0.9) : exitP > 0 ? Math.max(0, 1 - exitP * 1.15) : 1;
+            panelEl.style.opacity = pOp.toFixed(3);
+            panelEl.style.transform = `translate3d(${(smoothPtrX * 8).toFixed(1)}px, ${(pY + smoothPtrY * 5).toFixed(1)}px, 0) scale(${pScale.toFixed(3)})`;
+          }
+        }
+      }
+
+      rafId = window.requestAnimationFrame(renderFrame);
+    };
+
+    const onVisibility = () => {
+      isPaused = document.hidden;
+      if (!isPaused && rafId === 0) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    if (!isPaused) rafId = window.requestAnimationFrame(renderFrame);
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [targetProgressRef, targetPointerRef, reducedMotion, onActiveWorldChange]);
 
   const triggerScreenShake = () => {
     setShaking(true);
@@ -139,169 +267,101 @@ export function StoryStage({
   };
 
   return (
-    <div
-      className={`story-stage ${shaking ? 'story-stage--shake' : ''}`}
-      style={{ background: lighting.skyGradient }}
-      aria-live="off"
-    >
-      {/* Continuous Sun -> Moon celestial arc & starfield */}
+    <div ref={stageRef} className={`story-stage ${shaking ? 'story-stage--shake' : ''}`} aria-live="off">
       <div className="celestial-layer" aria-hidden="true">
-        {lighting.sunOpacity > 0.02 ? (
-          <div
-            className="celestial-sun"
-            style={{
-              left: `${lighting.celestialX}%`,
-              top: `${lighting.celestialY}%`,
-              opacity: lighting.sunOpacity,
-            }}
-          />
-        ) : null}
-
-        {lighting.moonOpacity > 0.02 ? (
-          <>
-            <div className="night-stars" style={{ opacity: lighting.nightFactor * 0.85 }} />
-            <div
-              className="celestial-moon"
-              style={{
-                left: `${Math.min(82, lighting.celestialX + 10)}%`,
-                top: `${lighting.celestialY + 2}%`,
-                opacity: lighting.moonOpacity,
-              }}
-            />
-          </>
-        ) : null}
+        <div ref={sunRef} className="celestial-sun" />
       </div>
 
-      {/* Active & transitioning continuous worlds */}
-      {visibleIndices.map((idx) => {
-        const world = STORY_WORLDS[idx];
-        const t = computeWorldTransform(idx, progress, reducedMotion);
-        const isCurrent = idx === activeIdx;
-
-        return (
-          <section
-            key={world.id}
-            id={world.id === 'proj-chest' ? 'projects' : world.id}
-            aria-label={world.label}
-            aria-hidden={!isCurrent}
-            className={`story-world story-world--${world.id}`}
-            style={{
-              opacity: t.worldOpacity,
-              filter: !isLowPower && t.worldBlur > 0.15 ? `blur(${t.worldBlur.toFixed(2)}px)` : undefined,
-              zIndex: isCurrent ? 3 : 2,
-              pointerEvents: isCurrent ? 'auto' : 'none',
-            }}
-          >
-            {/* 5 depth layers per world */}
-            <div className="world-layers" aria-hidden="true">
-              {world.layers.map((layer, layerIdx) => {
-                const depthScale =
-                  t.exitP > 0
-                    ? 1 + (layer.exitScale - 1) * t.exitP
-                    : t.worldScale;
-                const driftX =
-                  t.exitP > 0
-                    ? (layerIdx % 2 === 0 ? -1 : 1) * t.exitP * layer.pointerFactor * 36
-                    : 0;
-                const px = pointerOffset.x * layer.pointerFactor * 22;
-                const py = pointerOffset.y * layer.pointerFactor * 14;
-
-                return (
-                  <div
-                    key={layer.id}
-                    className={`world-layer world-layer--${layer.depth} ${layer.cssClass || ''}`}
-                    style={{
-                      opacity: layer.opacity ?? 1,
-                      transform: `translate3d(${(px + driftX).toFixed(1)}px, ${py.toFixed(1)}px, 0) scale(${depthScale.toFixed(3)})`,
-                    }}
-                  >
-                    <picture>
-                      {layer.portraitSrc ? (
-                        <source
-                          media="(max-width: 767px) and (orientation: portrait)"
-                          srcSet={layer.portraitSrc}
-                        />
-                      ) : null}
-                      <img
-                        src={layer.src}
-                        alt=""
-                        width={layer.width}
-                        height={layer.height}
-                        decoding={idx === 0 ? 'sync' : 'async'}
-                        loading={idx === 0 ? 'eager' : 'lazy'}
-                        style={
-                          {
-                            '--desktop-pos': layer.objectPosition || 'center center',
-                            '--portrait-pos': layer.portraitPosition || layer.objectPosition || 'center 35%',
-                            '--portrait-scale': String(layer.portraitScale ?? 1),
-                          } as React.CSSProperties
-                        }
-                      />
-                    </picture>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Warm dusk/night lantern ambient overlay */}
-            {lighting.lanternGlow > 0.35 && world.hudId !== 'home' ? (
+      {STORY_WORLDS.map((world, idx) => (
+        <section
+          key={world.id}
+          ref={(el) => {
+            worldRefs.current[idx] = el;
+          }}
+          id={world.id === 'proj-chest' ? 'projects' : world.id}
+          aria-label={world.label}
+          className={`story-world story-world--${world.id}`}
+          style={{ visibility: idx === 0 ? 'visible' : 'hidden', opacity: idx === 0 ? 1 : 0 }}
+        >
+          <div className="world-layers" aria-hidden="true">
+            {world.layers.map((layer, lIdx) => (
               <div
-                className="lantern-ambient-glow"
-                style={{ opacity: (lighting.lanternGlow - 0.35) * 0.55 }}
-                aria-hidden="true"
-              />
-            ) : null}
+                key={layer.id}
+                ref={(el) => {
+                  if (!layerRefs.current[idx]) layerRefs.current[idx] = [];
+                  layerRefs.current[idx][lIdx] = el;
+                }}
+                className={`world-layer world-layer--${layer.depth} ${layer.cssClass || ''}`}
+                style={{ opacity: layer.opacity ?? 1 }}
+              >
+                <picture>
+                  {layer.portraitSrc ? (
+                    <source
+                      media="(max-width: 767px) and (orientation: portrait)"
+                      srcSet={layer.portraitSrc}
+                    />
+                  ) : null}
+                  <img
+                    src={layer.src}
+                    alt=""
+                    width={layer.width}
+                    height={layer.height}
+                    decoding="async"
+                    loading={idx === 0 ? 'eager' : 'lazy'}
+                    style={
+                      {
+                        '--desktop-pos': layer.objectPosition || 'center center',
+                        '--portrait-pos': layer.portraitPosition || layer.objectPosition || 'center 35%',
+                      } as React.CSSProperties
+                    }
+                  />
+                </picture>
+              </div>
+            ))}
+          </div>
 
-            {/* World Content traveling WITH depth */}
-            <div
-              className="world-content-wrap"
-              style={{
-                opacity: t.panelOpacity,
-                transform: `translate3d(${(pointerOffset.x * 8).toFixed(1)}px, ${(t.panelY + pointerOffset.y * 5).toFixed(1)}px, 0) scale(${t.panelScale.toFixed(3)})`,
-              }}
-            >
-              <WorldContent
-                world={world}
-                onStartJourney={() => onFlyToWorld(1)}
-                onOpenAboutModal={() => setAboutModalOpen(true)}
-                onNextWorld={() => onFlyToWorld(Math.min(TOTAL_WORLDS - 1, idx + 1))}
-                onScreenShake={triggerScreenShake}
-              />
-            </div>
-          </section>
-        );
-      })}
+          <div
+            ref={(el) => {
+              lanternRefs.current[idx] = el;
+            }}
+            className="lantern-ambient-glow"
+            style={{ opacity: 0 }}
+            aria-hidden="true"
+          />
 
-      {/* Wind-driven leaves, petals & cursor mist wisps */}
+          <div
+            ref={(el) => {
+              panelRefs.current[idx] = el;
+            }}
+            className="world-content-wrap"
+          >
+            <WorldContent
+              world={world}
+              onStartJourney={() => onFlyToWorld(1)}
+              onOpenAboutModal={() => setAboutModalOpen(true)}
+              onNextWorld={() => onFlyToWorld(Math.min(TOTAL_WORLDS - 1, idx + 1))}
+              onScreenShake={triggerScreenShake}
+            />
+          </div>
+        </section>
+      ))}
+
       <WindOverlay
         windField={windField}
-        weather={activeWorld.weather}
+        weather={weather}
         isLowPower={isLowPower}
         reducedMotion={reducedMotion}
       />
 
-      {/* Rising Mist Wall between worlds */}
-      {mistLevel > 0.01 ? (
-        <div
-          className="mist-wall"
-          aria-hidden="true"
-          style={{
-            opacity: mistLevel,
-            transform: `scale(${(0.95 + mistLevel * 0.28).toFixed(3)})`,
-            background: lighting.mistTint,
-          }}
-        >
-          <img
-            src={ASSETS.mist.src}
-            alt=""
-            width={ASSETS.mist.width}
-            height={ASSETS.mist.height}
-            className="mist-wall__img"
-          />
-        </div>
-      ) : null}
+      <div
+        ref={mistRef}
+        className="mist-wall"
+        aria-hidden="true"
+        style={{ visibility: 'hidden', opacity: 0 }}
+      >
+        <img src={ASSETS.mist.src} alt="" width={ASSETS.mist.width} height={ASSETS.mist.height} className="mist-wall__img" />
+      </div>
 
-      {/* Read-More Scroll Modal for About */}
       {aboutModalOpen ? (
         <div
           className="scroll-modal-backdrop"

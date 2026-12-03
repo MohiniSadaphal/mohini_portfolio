@@ -72,7 +72,7 @@ textarea:focus-visible {
 
 .story-scroll-track {
   width: 100%;
-  height: 680dvh;
+  height: 820dvh;
   pointer-events: none;
 }
 
@@ -218,7 +218,9 @@ textarea:focus-visible {
   width: 125%;
   height: 125%;
   object-fit: cover;
-  opacity: 0.92;
+  opacity: 0.78;
+  -webkit-mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.95) 38%, rgba(0, 0, 0, 0.5) 75%, rgba(0, 0, 0, 0.15) 100%);
+  mask-image: radial-gradient(circle at center, rgba(0, 0, 0, 0.95) 38%, rgba(0, 0, 0, 0.5) 75%, rgba(0, 0, 0, 0.15) 100%);
 }
 
 /* World Content Container */
@@ -423,6 +425,27 @@ textarea:focus-visible {
   margin: 0 0 0.35rem;
   font-size: clamp(1.65rem, 3.6vw, 2.8rem);
   line-height: 1.08;
+}
+
+.scene-header-dark {
+  display: inline-flex;
+  flex-direction: column;
+  padding: 0.45rem 1.05rem 0.35rem;
+  margin-bottom: 0.55rem;
+  border-radius: 10px;
+  background: rgba(16, 17, 19, 0.72);
+  border: 1px solid rgba(230, 200, 142, 0.22);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+}
+
+.scene-header-dark .eyebrow {
+  margin-bottom: 0.15rem;
+}
+
+.scene-header-dark .scene-heading {
+  margin-bottom: 0;
 }
 
 .about-card__label {

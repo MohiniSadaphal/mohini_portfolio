@@ -46,8 +46,9 @@ export const ASSETS = {
     preloadHero: false,
     blendMultiplyFallback: false,
   },
-  academyHall: {
-    src: `${base}assets/academy-hall.webp`,
+  worldAcademy: {
+    src: `${base}assets/world-academy.webp`,
+    portraitSrc: `${base}assets/world-academy-portrait.webp`,
     width: 1920,
     height: 1080,
     preloadHero: false,
@@ -60,29 +61,33 @@ export const ASSETS = {
     preloadHero: false,
     blendMultiplyFallback: false,
   },
-  hallMedicine: {
-    src: `${base}assets/hall-medicine.webp`,
+  worldMedicine: {
+    src: `${base}assets/world-medicine.webp`,
+    portraitSrc: `${base}assets/world-medicine-portrait.webp`,
     width: 1920,
     height: 1080,
     preloadHero: false,
     blendMultiplyFallback: false,
   },
-  marketGems: {
-    src: `${base}assets/market-gems.webp`,
+  worldMarket: {
+    src: `${base}assets/world-market.webp`,
+    portraitSrc: `${base}assets/world-market-portrait.webp`,
     width: 1920,
     height: 1080,
     preloadHero: false,
     blendMultiplyFallback: false,
   },
-  schoolhouse: {
-    src: `${base}assets/schoolhouse.webp`,
+  worldSchoolhouse: {
+    src: `${base}assets/world-schoolhouse.webp`,
+    portraitSrc: `${base}assets/world-schoolhouse-portrait.webp`,
     width: 1920,
     height: 1080,
     preloadHero: false,
     blendMultiplyFallback: false,
   },
-  arenaMartial: {
-    src: `${base}assets/arena-martial.webp`,
+  worldArena: {
+    src: `${base}assets/world-arena.webp`,
+    portraitSrc: `${base}assets/world-arena-portrait.webp`,
     width: 1920,
     height: 1080,
     preloadHero: false,
@@ -95,15 +100,17 @@ export const ASSETS = {
     preloadHero: false,
     blendMultiplyFallback: false,
   },
-  nightPeaks: {
-    src: `${base}assets/night-peaks.webp`,
+  worldNightsky: {
+    src: `${base}assets/world-nightsky.webp`,
+    portraitSrc: `${base}assets/world-nightsky-portrait.webp`,
     width: 1920,
     height: 1080,
     preloadHero: false,
     blendMultiplyFallback: false,
   },
-  teahouse: {
-    src: `${base}assets/teahouse.webp`,
+  worldTeahouse: {
+    src: `${base}assets/world-teahouse.webp`,
+    portraitSrc: `${base}assets/world-teahouse-portrait.webp`,
     width: 1920,
     height: 1080,
     preloadHero: false,
