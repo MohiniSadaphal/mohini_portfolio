@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   base: process.env.VITE_BASE || '/',
   build: {
+    chunkSizeWarningLimit: 600,
     rollupOptions: {
       output: {
         manualChunks: {
